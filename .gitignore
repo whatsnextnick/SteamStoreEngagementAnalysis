@@ -1,0 +1,20 @@
+# ── Raw data (re-download from Kaggle if needed) ──
+data/
+*.csv
+
+# ── Python (data wrangling script) ──
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.env
+
+# ── Editors / OS ──
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+brainstorm.md
+azureconnectsteps.md
