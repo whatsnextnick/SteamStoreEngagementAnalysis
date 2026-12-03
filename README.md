@@ -25,3 +25,15 @@ Most games are bought and abandoned and the gap between the sales of a game and 
 - **Link:** (Azure portal / connection info — TBD)
 - **Source:** [Steam Store Games — Kaggle](https://www.kaggle.com/datasets/nikdavis/steam-store-games) (`steam.csv`, `steamspy_tag_data.csv`)
 - **Schema:** 7 tables — `Games`, `Genres`, `GameGenres`, `Publishers`, `GamePublishers`, `Tags`, `GameTags` (see [`database/`](database/))
+
+## Visualizations
+
+All four charts live in [`visualizations/`](visualizations/), built in DBCode from the queries in [`queries/Steam_Project_Viz_Charts.sql`](queries/Steam_Project_Viz_Charts.sql).
+
+**Where the gap lives — average engagement gap by genre:**
+
+![Average engagement gap by genre](visualizations/Chart1.png)
+
+**The worst offenders — top 10 bought-but-abandoned games:**
+
+![Top 10 abandoned games](visualizations/Chart2.png)
