@@ -2,7 +2,7 @@
 
 ## Team
 
-| Name | GitHub |
+| Name |
 |---|
 | Nicholas Monplaisir |
 | Bido Horiuchi |
@@ -22,7 +22,7 @@ Most games are bought and abandoned and the gap between the sales of a game and 
 ## Database
 
 - **Name:** (SteamStoreDB)
-- **Link:** (Azure portal / connection info — TBD)
+- **Link:** (cap2761c-monplaisir-1.database.windows.net)
 - **Source:** [Steam Store Games — Kaggle](https://www.kaggle.com/datasets/nikdavis/steam-store-games) (`steam.csv`, `steamspy_tag_data.csv`)
 - **Schema:** 7 tables — `Games`, `Genres`, `GameGenres`, `Publishers`, `GamePublishers`, `Tags`, `GameTags` (see [`database/`](database/))
 
@@ -37,3 +37,11 @@ All four charts live in [`visualizations/`](visualizations/), built in DBCode fr
 **The worst offenders — top 10 bought-but-abandoned games:**
 
 ![Top 10 abandoned games](visualizations/Chart2.png)
+
+## AI Usage
+
+- Data wrangling
+
+## Known Limitations 
+
+The time/ownership are SteamSpy estimates (anchor on the gap, not absolutes), data ends 2019, price is GBP.
