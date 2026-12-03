@@ -107,3 +107,93 @@ JOIN dbo.Genres     AS ge ON gg.GenreID = ge.GenreID
 GROUP BY ge.GenreName
 ORDER BY AvgGapMinutes DESC;
 GO
+
+
+-- Q9: Typical owner playtime by release year with a 3-year moving average
+
+SELECT YEAR(ReleaseDate) AS ReleaseYear,
+    AVG(MedianPlaytime) AS AvgMedianPlaytimeMin,
+    AVG(AVG(MedianPlaytime)) OVER (ORDER BY YEAR(ReleaseDate)
+    ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS MovingAvg3YrMin
+FROM dbo.Games
+WHERE ReleaseDate IS NOT NULL
+GROUP BY YEAR(ReleaseDate)
+ORDER BY ReleaseYear;
+GO
+
+-- View: vGameEngagementMetrics precomputes gap score, rating ratio, and parsed owners bound (reused by Q10-Q12)
+DROP VIEW IF EXISTS dbo.vGameEngagementMetrics;
+GO
+CREATE VIEW dbo.vGameEngagementMetrics
+AS
+SELECT 
+    g.AppID,
+    g.Name,
+    ge.GenreName,
+    YEAR(g.ReleaseDate)  AS ReleaseYear,
+    g.PriceGBP,
+    g.AveragePlaytime,
+    g.MedianPlaytime,
+    g.AveragePlaytime - g.MedianPlaytime AS GapScoreMinutes,
+    g.PositiveRatings,
+    g.NegativeRatings,
+    g.PositiveRatings + g.NegativeRatings AS TotalRatings,
+    CAST(g.PositiveRatings * 100.0
+    / NULLIF(g.PositiveRatings + g.NegativeRatings, 0) AS DECIMAL(5,2)) AS RatingRatioPct,
+    g.Owners,
+    CAST(LEFT(g.Owners, CHARINDEX('-', g.Owners) - 1) AS INT) AS OwnersLower
+FROM dbo.Games AS g
+LEFT JOIN dbo.GameGenres AS gg ON g.AppID = gg.AppID
+LEFT JOIN dbo.Genres   AS ge ON gg.GenreID = ge.GenreID;
+GO
+
+-- Q10: Hidden gems - highly rated games that never got popular (anti-join against the 500k+ owners club)
+SELECT g.AppID, g.Name, g.GenreName, g.RatingRatioPct, g.TotalRatings, g.Owners
+FROM dbo.vGameEngagementMetrics AS g
+LEFT JOIN (SELECT AppID
+    FROM dbo.vGameEngagementMetrics
+    WHERE OwnersLower >= 500000) AS PopularClub
+    ON g.AppID = PopularClub.AppID
+WHERE PopularClub.AppID IS NULL
+  AND g.RatingRatioPct >= 90
+  AND g.TotalRatings   >= 100
+ORDER BY g.RatingRatioPct DESC, g.TotalRatings DESC;
+GO
+
+-- Q11: Overhyped - massive ownership but mediocre ratings
+SELECT AppID, Name, GenreName, Owners, OwnersLower,
+    RatingRatioPct, MedianPlaytime, GapScoreMinutes
+FROM dbo.vGameEngagementMetrics
+WHERE OwnersLower  >= 1000000
+  AND RatingRatioPct < 70
+ORDER BY OwnersLower DESC, RatingRatioPct;
+GO
+
+-- Q12: Stored procedure giving an engagement verdict for any game (IF/ELSE)
+DROP PROCEDURE IF EXISTS dbo.uspGameEngagementReport;
+GO
+CREATE PROCEDURE dbo.uspGameEngagementReport
+    @AppID INT
+AS
+BEGIN
+    DECLARE @Name NVARCHAR(300), @Gap INT, @AvgGap INT;
+
+    SELECT @Name = Name, @Gap = AveragePlaytime - MedianPlaytime
+    FROM dbo.Games
+    WHERE AppID = @AppID;
+
+    SELECT @AvgGap = AVG(AveragePlaytime - MedianPlaytime)
+    FROM dbo.Games;
+
+    IF @Gap > @AvgGap
+        SELECT @Name AS Game, @Gap AS GapMinutes, @AvgGap AS CatalogAvgGapMinutes,
+               'ABANDONED: bought but not played' AS Verdict;
+    ELSE
+        SELECT @Name AS Game, @Gap AS GapMinutes, @AvgGap AS CatalogAvgGapMinutes,
+               'HEALTHY: typical owner actually plays it' AS Verdict;
+END
+GO
+
+EXEC dbo.uspGameEngagementReport @AppID = 730;
+EXEC dbo.uspGameEngagementReport @AppID = 275850;
+GO
