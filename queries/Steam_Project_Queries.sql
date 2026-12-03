@@ -57,3 +57,53 @@ GROUP BY CASE WHEN PriceGBP = 0  THEN '1. Free'
               ELSE '5. AAA (60+ GBP)' END
 ORDER BY PriceTier;
 GO
+
+-- Q5: Hugely-owned games whose typical owner barely played (scalar subquery vs catalog average)
+SELECT AppID, Name, Owners, MedianPlaytime, AveragePlaytime
+FROM dbo.Games
+WHERE MedianPlaytime <= 30
+  AND CAST(LEFT(Owners, CHARINDEX('-', Owners) - 1) AS BIGINT) >
+      (SELECT AVG(CAST(LEFT(Owners, CHARINDEX('-', Owners) - 1) AS BIGINT))
+       FROM dbo.Games)
+ORDER BY MedianPlaytime, Name;
+GO
+
+-- Q6: Which genres have the happiest owners? (rating ratio per genre, divide-by-zero guarded)
+SELECT ge.GenreName,
+       COUNT(*)                                            AS GameCount,
+       CAST(SUM(g.PositiveRatings) * 100.0
+            / NULLIF(SUM(g.PositiveRatings) + SUM(g.NegativeRatings), 0)
+            AS DECIMAL(5,2))                               AS RatingRatioPct
+FROM dbo.Games AS g
+JOIN dbo.GameGenres AS gg ON g.AppID = gg.AppID
+JOIN dbo.Genres     AS ge ON gg.GenreID = ge.GenreID
+GROUP BY ge.GenreName
+HAVING SUM(g.PositiveRatings) + SUM(g.NegativeRatings) >= 100000
+ORDER BY RatingRatioPct DESC;
+GO
+
+-- Q7: Which games sit in the worst engagement tier? (CTE + NTILE(4) quartiles on the gap score)
+WITH GameGapTiers AS (
+    SELECT AppID, Name,
+           AveragePlaytime - MedianPlaytime AS GapScoreMinutes,
+           NTILE(4) OVER (ORDER BY AveragePlaytime - MedianPlaytime DESC) AS GapTier
+    FROM dbo.Games
+    WHERE AveragePlaytime > 0
+)
+SELECT TOP (25) AppID, Name, GapScoreMinutes, GapTier
+FROM GameGapTiers
+WHERE GapTier = 1
+ORDER BY GapScoreMinutes DESC;
+GO
+
+-- Q8: Genre engagement leaderboard comparing ROW_NUMBER vs RANK
+SELECT ge.GenreName,
+       AVG(g.AveragePlaytime - g.MedianPlaytime) AS AvgGapMinutes,
+       ROW_NUMBER() OVER (ORDER BY AVG(g.AveragePlaytime - g.MedianPlaytime) DESC) AS RowNumberRank,
+       RANK()       OVER (ORDER BY AVG(g.AveragePlaytime - g.MedianPlaytime) DESC) AS GapRank
+FROM dbo.Games AS g
+JOIN dbo.GameGenres AS gg ON g.AppID = gg.AppID
+JOIN dbo.Genres     AS ge ON gg.GenreID = ge.GenreID
+GROUP BY ge.GenreName
+ORDER BY AvgGapMinutes DESC;
+GO
