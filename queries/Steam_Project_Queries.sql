@@ -1,25 +1,59 @@
-/* ============================================================================
-   Steam Store Engagement Analysis — T-SQL Queries
-   Every query is preceded by a comment stating the question it answers.
+-- Q1: Headline catalog stats, plus parsing the owners bucket string into numeric bounds
+SELECT COUNT(*)              AS TotalGames,
+       AVG(AveragePlaytime)  AS CatalogAvgPlaytimeMin,
+       AVG(MedianPlaytime)   AS CatalogAvgMedianMin,
+       MAX(AveragePlaytime)  AS LongestAvgPlaytimeMin
+FROM dbo.Games;
 
-   Required coverage (majority of queries must use JOINs):
-     [ ] GROUP BY + HAVING   [ ] Subqueries   [ ] CTEs   [ ] Window functions
-     [ ] View: vGameEngagementMetrics  (single SELECT joining
-         Games/GameGenres/Genres precomputing gap score, rating ratio, tier)
-     [ ] Stored procedure: uspGameEngagementReport @AppID INT
-         (gap vs threshold -> IF/ELSE 'ABANDONED' / 'HEALTHY' verdict)
+SELECT TOP (5) Name, Owners,
+       CAST(LEFT(Owners, CHARINDEX('-', Owners) - 1) AS INT)          AS OwnersLower,
+       CAST(SUBSTRING(Owners, CHARINDEX('-', Owners) + 1, 20) AS INT) AS OwnersUpper
+FROM dbo.Games
+ORDER BY OwnersLower DESC;
+GO
 
-   12-query plan (commit in batches of 3-4 so evolution is visible):
-     1  Headline stats: total games, avg/median playtime; owners-bucket parsing
-     2  Engagement-gap score per game; Top 20 abandoned       (JOIN)
-     3  Avg gap by genre                                       (GROUP BY + HAVING)
-     4  Price bracket vs engagement                          (JOIN + CASE)
-     5  Huge ownership, near-zero median playtime              (Subquery)
-     6  Rating ratio per genre w/ NULLIF divide-by-zero guard (JOIN)
-     7  Engagement tiers via NTILE(4), filter abandoned tier  (CTE + window)
-     8  Genre leaderboard: ROW_NUMBER vs DENSE_RANK            (window ranking)
-     9  Playtime trend by year + 3-yr moving average           (window frame)
-     10 Hidden gems: high rating ratio + low owners           (LEFT JOIN + IS NULL)
-     11 Overhyped: high owners + mediocre ratio
-     12 Stored procedure centerpiece                          (proc + IF/ELSE)
-   ============================================================================ */
+-- Q2: Top 20 games with the worst engagement gap (bought but never played)
+SELECT TOP (20)
+       g.AppID,
+       g.Name,
+       STRING_AGG(ge.GenreName, ', ')       AS Genres,
+       g.AveragePlaytime,
+       g.MedianPlaytime,
+       g.AveragePlaytime - g.MedianPlaytime AS GapScoreMinutes
+FROM dbo.Games AS g
+JOIN dbo.GameGenres AS gg ON g.AppID = gg.AppID
+JOIN dbo.Genres     AS ge ON gg.GenreID = ge.GenreID
+GROUP BY g.AppID, g.Name, g.AveragePlaytime, g.MedianPlaytime
+ORDER BY GapScoreMinutes DESC;
+GO
+
+-- Q3: Which genres are impulse buys? (average engagement gap per genre)
+SELECT ge.GenreName,
+       COUNT(*)                                  AS GameCount,
+       AVG(g.AveragePlaytime - g.MedianPlaytime) AS AvgGapMinutes,
+       AVG(g.MedianPlaytime)                     AS AvgMedianPlaytimeMin
+FROM dbo.Games AS g
+JOIN dbo.GameGenres AS gg ON g.AppID = gg.AppID
+JOIN dbo.Genres     AS ge ON gg.GenreID = ge.GenreID
+GROUP BY ge.GenreName
+HAVING COUNT(*) >= 100
+ORDER BY AvgGapMinutes DESC;
+GO
+
+-- Q4: Do expensive games get played more? (engagement gap by price bracket)
+SELECT CASE WHEN PriceGBP = 0  THEN '1. Free'
+            WHEN PriceGBP < 5  THEN '2. Budget (< 5 GBP)'
+            WHEN PriceGBP < 20 THEN '3. Mid (5-20 GBP)'
+            WHEN PriceGBP < 60 THEN '4. Premium (20-60 GBP)'
+            ELSE '5. AAA (60+ GBP)' END       AS PriceTier,
+       COUNT(*)                               AS GameCount,
+       AVG(AveragePlaytime - MedianPlaytime)  AS AvgGapMinutes,
+       AVG(MedianPlaytime)                    AS AvgMedianPlaytimeMin
+FROM dbo.Games
+GROUP BY CASE WHEN PriceGBP = 0  THEN '1. Free'
+              WHEN PriceGBP < 5  THEN '2. Budget (< 5 GBP)'
+              WHEN PriceGBP < 20 THEN '3. Mid (5-20 GBP)'
+              WHEN PriceGBP < 60 THEN '4. Premium (20-60 GBP)'
+              ELSE '5. AAA (60+ GBP)' END
+ORDER BY PriceTier;
+GO
